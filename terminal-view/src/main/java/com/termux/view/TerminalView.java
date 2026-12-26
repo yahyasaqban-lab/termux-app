@@ -133,6 +133,20 @@ public final class TerminalView extends View {
     /** The {@link KeyEvent} is generated from a non-physical device, like if 0 value is returned by {@link KeyEvent#getDeviceId()}. */
     public final static int KEY_EVENT_SOURCE_SOFT_KEYBOARD = 0;
 
+    private boolean mBidiEnabled = true;
+
+    public boolean isBidiEnabled() {
+        return mBidiEnabled;
+    }
+
+    public void setBidiEnabled(boolean enabled) {
+        mBidiEnabled = enabled;
+        if (mEmulator != null) {
+            mEmulator.setBidiEnabled(enabled);
+        }
+        invalidate();
+    }
+
     private static final String LOG_TAG = "TerminalView";
 
     public TerminalView(Context context, AttributeSet attributes) { // NO_UCD (unused code)
@@ -923,7 +937,7 @@ public final class TerminalView extends View {
 
         TerminalEmulator term = mTermSession.getEmulator();
         if (keyMod == 0 && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                && term != null && !term.isAlternateBufferActive()) {
+                && term != null && term.isBidiEnabled() && !term.isAlternateBufferActive()) {
             int visualDir = (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) ? -1 : 1;
             int stepDelta = resolveVisualArrowSteps(term, visualDir);
             if (stepDelta != ARROW_STEP_FALLBACK) {
@@ -952,7 +966,7 @@ public final class TerminalView extends View {
     static final int ARROW_STEP_FALLBACK = Integer.MIN_VALUE;
 
     static int resolveVisualArrowSteps(TerminalEmulator term, int visualDir) {
-        if (term == null || visualDir == 0) return ARROW_STEP_FALLBACK;
+        if (term == null || !term.isBidiEnabled() || visualDir == 0) return ARROW_STEP_FALLBACK;
         final int columns = term.mColumns;
         final int cursorRow = term.getCursorRow();
         final int cursorCol = term.getCursorCol();
@@ -1148,6 +1162,9 @@ public final class TerminalView extends View {
         if (mEmulator == null || (newColumns != mEmulator.mColumns || newRows != mEmulator.mRows)) {
             mTermSession.updateSize(newColumns, newRows, (int) mRenderer.getFontWidth(), mRenderer.getFontLineSpacing());
             mEmulator = mTermSession.getEmulator();
+            if (mEmulator != null) {
+                mEmulator.setBidiEnabled(mBidiEnabled);
+            }
             mClient.onEmulatorSet();
 
             // Update mTerminalCursorBlinkerRunnable inner class mEmulator on session change

@@ -367,4 +367,50 @@ public class BidiLayoutTest {
             assertEquals(sample.length(), layout.trimmedActiveLength);
         }
     }
+
+    @Test
+    public void testPreShapedArabicPresentationFormsAreNotDoubleReversed() {
+        // Pre-shaped visual "النظام" (U+FEE1 U+FE8E U+FEC8 U+FEE8 U+FEDF U+FE8D)
+        String preShaped = "\uFEE1\uFE8E\uFEC8\uFEE8\uFEDF\uFE8D";
+        TerminalEmulator em1 = newEmulator(20, 2, preShaped);
+        BidiLayout l1 = buildRow(em1.getScreen(), 0, 20, -1, -1, -1, -1);
+        assertTrue("Pre-shaped Presentation Forms line must stay identity", l1.isIdentity);
+        assertEquals(BidiLayout.DIR_LTR, l1.resolvedBaseDirection);
+        assertEquals(preShaped, visualString(l1, preShaped.length()));
+
+        String mixed = "> " + preShaped;
+        TerminalEmulator em2 = newEmulator(20, 2, mixed);
+        BidiLayout l2 = buildRow(em2.getScreen(), 0, 20, -1, -1, -1, -1);
+        assertTrue("Mixed prompt + pre-shaped line must stay identity", l2.isIdentity);
+        assertEquals(BidiLayout.DIR_LTR, l2.resolvedBaseDirection);
+        assertEquals(mixed, visualString(l2, mixed.length()));
+
+        // Logical unshaped Arabic must still be reordered RTL
+        String logical = "\u0627\u0644\u0646\u0638\u0627\u0645";
+        TerminalEmulator em3 = newEmulator(20, 2, logical);
+        BidiLayout l3 = buildRow(em3.getScreen(), 0, 20, -1, -1, -1, -1);
+        assertFalse("Logical Arabic line must still reorder RTL", l3.isIdentity);
+        assertEquals(BidiLayout.DIR_RTL, l3.resolvedBaseDirection);
+    }
+
+    @Test
+    public void testDecset2501AndSetBidiEnabledToggle() {
+        TerminalEmulator em = newEmulator(20, 2, "");
+        assertTrue("BiDi should be enabled by default", em.isBidiEnabled());
+
+        byte[] disableSeq = "\033[?2501l".getBytes(StandardCharsets.UTF_8);
+        em.append(disableSeq, disableSeq.length);
+        assertFalse("DECSET 2501l must disable BiDi", em.isBidiEnabled());
+
+        byte[] enableSeq = "\033[?2501h".getBytes(StandardCharsets.UTF_8);
+        em.append(enableSeq, enableSeq.length);
+        assertTrue("DECSET 2501h must re-enable BiDi", em.isBidiEnabled());
+
+        em.setBidiEnabled(false);
+        assertFalse(em.isBidiEnabled());
+        em.reset();
+        assertFalse("Explicit setBidiEnabled(false) must persist across reset()", em.isBidiEnabled());
+        em.append(enableSeq, enableSeq.length);
+        assertFalse("DECSET 2501h must not override explicit host setBidiEnabled(false)", em.isBidiEnabled());
+    }
 }

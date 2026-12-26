@@ -364,6 +364,8 @@ public final class BidiLayout {
 
             boolean hasVerticalBoxBorder = false;
             boolean hasAnyRtl = false;
+            boolean hasPresentationForm = false;
+            boolean hasUnshapedLogicalRtl = false;
             for (int i = 0; i < activeLength; i++) {
                 LogicalCell lc = logicalCells[i];
                 int cp = lc.codePoint;
@@ -381,8 +383,17 @@ public final class BidiLayout {
                             hasVerticalBoxBorder = true;
                         }
                     }
+                    if (!hasPresentationForm && isArabicPresentationForm(cp)) {
+                        hasPresentationForm = true;
+                    }
+                    if (!hasUnshapedLogicalRtl && isUnshapedLogicalRtlOrBidiControl(cp)) {
+                        hasUnshapedLogicalRtl = true;
+                    }
                 } else {
                     mapped = mapSupplementaryToDirectionChar(cp);
+                    if (!hasUnshapedLogicalRtl && isUnshapedLogicalRtlOrBidiControl(cp)) {
+                        hasUnshapedLogicalRtl = true;
+                    }
                 }
                 bidiChars[i] = mapped;
                 activeVisToLog[i] = i;
@@ -392,7 +403,16 @@ public final class BidiLayout {
                 }
             }
 
-            if (paragraphDirection != DIR_DEFAULT) {
+            if (hasPresentationForm && !hasUnshapedLogicalRtl && paragraphDirection != DIR_RTL) {
+                // Pre-shaped Arabic Presentation Forms-A/B without unshaped logical RTL letters
+                // come from CLI tools (e.g. Vim :set arabic, fribidi, bicon, Uta, Hayula) that
+                // already emitted glyphs in visual LTR order; keep identity order to avoid double-reversal.
+                for (int i = 0; i < activeLength; i++) {
+                    activeVisToLog[i] = i;
+                    logicalCells[i].isRtl = false;
+                }
+                resolvedDir = DIR_LTR;
+            } else if (paragraphDirection != DIR_DEFAULT) {
                 int bidiFlag = (paragraphDirection == DIR_RTL)
                         ? Bidi.DIRECTION_RIGHT_TO_LEFT
                         : Bidi.DIRECTION_LEFT_TO_RIGHT;
@@ -1355,5 +1375,33 @@ public final class BidiLayout {
         if (dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return '\u0627';
         if (dir == Character.DIRECTIONALITY_LEFT_TO_RIGHT) return 'A';
         return '\uFFFD';
+    }
+
+    /** True for pre-shaped Arabic Presentation Forms-A/B glyphs (U+FB50..U+FDFF, U+FE70..U+FEFC). */
+    static boolean isArabicPresentationForm(int cp) {
+        return (cp >= 0xFB50 && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFC);
+    }
+
+    /**
+     * True for logical unshaped RTL script characters or explicit BiDi controls (excluding
+     * Arabic Presentation Forms and shared punctuation/digits/tatweel) that require UAX #9 reordering.
+     */
+    static boolean isUnshapedLogicalRtlOrBidiControl(int cp) {
+        if (cp < 0x0590) return false;
+        if (cp <= 0x05FF) return true; // Hebrew
+        if (cp <= 0x08FF) {
+            if (cp == 0x060C || cp == 0x061B || cp == 0x061F || cp == 0x0640) return false;
+            if (cp >= 0x0660 && cp <= 0x066D) return false;
+            if (cp >= 0x06F0 && cp <= 0x06F9) return false;
+            int type = Character.getType(cp);
+            if (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK) return false;
+            return true;
+        }
+        if (cp >= 0x200E && cp <= 0x200F) return true;
+        if (cp >= 0x202A && cp <= 0x202E) return true;
+        if (cp >= 0x2066 && cp <= 0x2069) return true;
+        if (cp >= 0xFB1D && cp <= 0xFB4F) return true; // Hebrew Presentation Forms
+        if (cp >= 0x10800 && cp <= 0x10FFF) return true;
+        return cp >= 0x1E800 && cp <= 0x1EEFF;
     }
 }

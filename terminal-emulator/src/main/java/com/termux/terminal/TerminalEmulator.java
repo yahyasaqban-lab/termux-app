@@ -210,6 +210,19 @@ public final class TerminalEmulator {
     private static final int DECSET_BIT_LEFTRIGHT_MARGIN_MODE = 1 << 11;
     /** Not really DECSET bit... - http://www.vt100.net/docs/vt510-rm/DECSACE */
     private static final int DECSET_BIT_RECTANGULAR_CHANGEATTRIBUTE = 1 << 12;
+    /** DECSET 2501 - implicit terminal BiDi rendering mode (freedesktop / VTE terminal-bidi). */
+    private static final int DECSET_BIT_BIDI_MODE = 1 << 13;
+
+    private boolean mBidiEnabled = true;
+
+    public boolean isBidiEnabled() {
+        return mBidiEnabled && isDecsetInternalBitSet(DECSET_BIT_BIDI_MODE);
+    }
+
+    public void setBidiEnabled(boolean enabled) {
+        mBidiEnabled = enabled;
+        setDecsetinternalBit(DECSET_BIT_BIDI_MODE, enabled);
+    }
 
 
     private String mTitle;
@@ -487,6 +500,8 @@ public final class TerminalEmulator {
                 return DECSET_BIT_MOUSE_PROTOCOL_SGR;
             case 2004:
                 return DECSET_BIT_BRACKETED_PASTE_MODE;
+            case 2501:
+                return DECSET_BIT_BIDI_MODE;
             default:
                 return -1;
             // throw new IllegalArgumentException("Unsupported decset: " + decsetBit);
@@ -1878,6 +1893,9 @@ public final class TerminalEmulator {
             }
             case 2004:
                 // Bracketed paste mode - setting bit is enough.
+                break;
+            case 2501:
+                // Implicit terminal BiDi mode (freedesktop / VTE terminal-bidi).
                 break;
             default:
                 unknownParameter(externalBit);
@@ -3508,6 +3526,7 @@ public final class TerminalEmulator {
         // Initial wrap-around is not accurate but makes terminal more useful, especially on a small screen:
         setDecsetinternalBit(DECSET_BIT_AUTOWRAP, true);
         setDecsetinternalBit(DECSET_BIT_CURSOR_ENABLED, true);
+        setDecsetinternalBit(DECSET_BIT_BIDI_MODE, mBidiEnabled);
         mSavedDecSetFlags = mSavedStateMain.mSavedDecFlags = mSavedStateAlt.mSavedDecFlags = mCurrentDecSetFlags;
 
         // XXX: Should we set terminal driver back to IUTF8 with termios?

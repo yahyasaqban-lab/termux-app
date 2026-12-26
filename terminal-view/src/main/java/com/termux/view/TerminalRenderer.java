@@ -733,12 +733,13 @@ public final class TerminalRenderer {
         final int[] palette = mEmulator.mColors.mCurrentColors;
         final int cursorShape = mEmulator.getCursorStyle();
         final boolean altBuffer = mEmulator.isAlternateBufferActive();
+        final boolean bidiEnabled = mEmulator.isBidiEnabled();
 
         if (reverseVideo) {
             canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND], PorterDuff.Mode.SRC);
         }
 
-        int inheritedCtx = BidiLayout.resolveInheritedContext(screen, topRow, columns);
+        int inheritedCtx = bidiEnabled ? BidiLayout.resolveInheritedContext(screen, topRow, columns) : BidiLayout.DIR_DEFAULT;
         byte paragraphDir = (byte) (inheritedCtx & BidiLayout.INHERITED_DIR_MASK);
         boolean paragraphStartsWithPrompt = (inheritedCtx & BidiLayout.INHERITED_PROMPT_FLAG) != 0;
         float heightOffset = mFontLineSpacingAndAscent;
@@ -773,7 +774,7 @@ public final class TerminalRenderer {
                 continue;
             }
 
-            if (!lineObject.mMayContainRtlOrBidi && paragraphDir != BidiLayout.DIR_RTL) {
+            if (!bidiEnabled || (!lineObject.mMayContainRtlOrBidi && paragraphDir != BidiLayout.DIR_RTL)) {
                 renderPureLtrRow(lineObject, screen, canvas, palette, columns,
                         cursorX, selx1, selx2, cursorShape, reverseVideo, heightOffset);
                 boolean wrapped = screen.getLineWrap(row);
@@ -2354,7 +2355,7 @@ public final class TerminalRenderer {
     }
 
     private BidiLayout resolveRowLayoutForQuery(TerminalEmulator mEmulator, int row) {
-        if (mEmulator == null || mEmulator.mColumns <= 0) return null;
+        if (mEmulator == null || mEmulator.mColumns <= 0 || !mEmulator.isBidiEnabled()) return null;
         TerminalBuffer screen = mEmulator.getScreen();
         if (screen == null || row < -screen.getActiveTranscriptRows() || row >= mEmulator.mRows) return null;
 
